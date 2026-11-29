@@ -525,4 +525,6 @@ export const api = {
   adsSetEnabled: (on: boolean) => invoke<void>("ads_set_enabled", { on }),
   marketIssueUrl: (kind: "report" | "rating", id: string, version: string) =>
     invoke<string>("market_issue_url", { kind, id, version }),
+  marketSubmitUrl: (id: string, version: string, sha256: string, permissions: string[]) =>
+    invoke<string>("market_submit_url", { id, version, sha256, permissions }),
 };

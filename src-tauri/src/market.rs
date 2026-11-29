@@ -640,6 +640,51 @@ fn pct(s: &str) -> String {
     o
 }
 
+/// رابط Issue جاهز لطلب مراجعة حزمة. لا يرسل التطبيق شيئاً: المطوّر يفتح الرابط بنفسه ويرفع الحزمة بطلب دمج.
+/// وجود الطلب لا يعني القبول؛ المراجعة والتوقيع يدويان عند صاحب المتجر.
+pub fn submit_url(
+    db: &Db,
+    id: &str,
+    version: &str,
+    sha256: &str,
+    permissions: &[String],
+) -> Result<String, String> {
+    let cfg = need_config(db)?;
+    if !plugin::is_slug(id, 32) || Version::parse(version).is_err() {
+        return Err("معرّف أو إصدار غير صالح".into());
+    }
+    if sha256.len() != 64 || !sha256.bytes().all(|b| b.is_ascii_hexdigit()) {
+        return Err("بصمة SHA-256 غير صالحة".into());
+    }
+    if permissions.len() > 16
+        || permissions.iter().any(|p| {
+            p.is_empty()
+                || p.len() > 40
+                || !p
+                    .bytes()
+                    .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b"._-".contains(&b))
+        })
+    {
+        return Err("قائمة صلاحيات غير صالحة".into());
+    }
+    let perms = if permissions.is_empty() {
+        "لا شيء".to_string()
+    } else {
+        permissions.join(", ")
+    };
+    let title = format!("طلب مراجعة: {id} {version}");
+    let body = format!(
+        "الأداة: {id}\nالإصدار: {version}\nSHA-256: {}\nالصلاحيات المعلنة: {perms}\n\nالخطوات:\n1) ارفع ملف الحزمة (.tarpkg) بطلب دمج (Pull Request) إلى مجلد submissions/ في هذا المستودع.\n2) اكتب هنا اسم المطوّر وطريقة التواصل.\n\nملاحظة: وجود هذا الطلب لا يعني القبول، والمراجعة لا تضمن الأمان المطلق.\n",
+        sha256.to_ascii_lowercase()
+    );
+    Ok(format!(
+        "https://github.com/{}/issues/new?labels=submission&title={}&body={}",
+        cfg.repo,
+        pct(&title),
+        pct(&body)
+    ))
+}
+
 /// kind: "report" | "rating"
 pub fn issue_url(db: &Db, kind: &str, id: &str, version: &str) -> Result<String, String> {
     let cfg = need_config(db)?;
@@ -1111,6 +1156,25 @@ mod tests {
         assert!(u.contains("%D8%A8%D9%84%D8%A7%D8%BA")); // «بلاغ»
         assert!(issue_url(&db, "x", "demo", "1.0.0").is_err());
         assert!(issue_url(&db, "report", "../x", "1.0.0").is_err());
+    }
+
+    #[test]
+    fn submit_url_is_scoped_encoded_and_validated() {
+        let rv = key(1);
+        let db = setup(&rv);
+        let sha = "a".repeat(64);
+        let perms = vec!["process.run".to_string(), "fs.read".to_string()];
+        let u = submit_url(&db, "demo", "1.0.0", &sha, &perms).unwrap();
+        assert!(
+            u.starts_with("https://github.com/me/tar-market/issues/new?labels=submission&title=")
+        );
+        assert!(!u.contains(' ') && !u.contains('\n'));
+        assert!(u.contains(&sha));
+        assert!(submit_url(&db, "../x", "1.0.0", &sha, &perms).is_err());
+        assert!(submit_url(&db, "demo", "nope", &sha, &perms).is_err());
+        assert!(submit_url(&db, "demo", "1.0.0", "zz", &perms).is_err());
+        let bad = vec!["a b".to_string()];
+        assert!(submit_url(&db, "demo", "1.0.0", &sha, &bad).is_err());
     }
 
     #[test]

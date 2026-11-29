@@ -84,17 +84,23 @@ jobs:
       - name: Build AAB
         run: |
           CFG="{\"bundle\":{\"android\":{\"versionCode\":${VERSION_CODE}}}}"
+          set -o pipefail
           ok=0
           for i in 1 2 3; do
             echo "Build attempt $i"
-            if npm run tauri -- android build --aab --target aarch64 --features play --config "$CFG"; then ok=1; break; fi
+            if npm run tauri -- android build --aab --target aarch64 --features play --config "$CFG" 2>&1 | tee -a "$RUNNER_TEMP/build.log"; then ok=1; break; fi
             sleep $((30 * i))
           done
           if [ $ok = 0 ] && [ "${NATIVE:-0}" = "1" ]; then
             echo "Build with native extras failed: retrying WITHOUT them"
             python3 tools/android_native.py revert
             echo "الإضافات الأصلية (الإعلانات واكتشاف الأجهزة): أُزيلت لأن بناءها فشل — النسخة بدون إعلانات" >> "$GITHUB_STEP_SUMMARY"
-            npm run tauri -- android build --aab --target aarch64 --features play --config "$CFG" && ok=1
+            npm run tauri -- android build --aab --target aarch64 --features play --config "$CFG" 2>&1 | tee -a "$RUNNER_TEMP/build.log" && ok=1
+          fi
+          if [ $ok = 0 ]; then
+            echo "Last resort: retrying WITHOUT the QR scanner plugin"
+            python3 tools/android_native.py strip-scanner
+            npm run tauri -- android build --aab --target aarch64 --features play --config "$CFG" 2>&1 | tee -a "$RUNNER_TEMP/build.log" && ok=1
           fi
           [ $ok = 1 ] || exit 1
 
@@ -127,3 +133,16 @@ jobs:
           path: out/*.aab
           if-no-files-found: error
           retention-days: 7
+
+      - name: Show compile errors
+        if: failure()
+        run: |
+          LOG="$RUNNER_TEMP/build.log"
+          [ -f "$LOG" ] || exit 0
+          {
+            echo "## أخطاء الترجمة (انسخ هذا الجزء وأرسله)"
+            echo '```'
+            grep -n -E -A14 '^(.\[[0-9;]*m)*error(\[E[0-9]+\])?(.\[[0-9;]*m)*:' "$LOG" | grep -v 'could not compile' | head -n 70
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          grep -E -m3 '^(.\[[0-9;]*m)*error(\[E[0-9]+\])?' "$LOG" | sed 's/^/::error::/' || true

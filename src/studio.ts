@@ -478,6 +478,32 @@ async function doBuild(): Promise<void> {
   }
 }
 
+async function doSubmitReview(): Promise<void> {
+  const id = needProject();
+  if (!id || !(await saveCurrent(true))) return;
+  try {
+    const b = await api.studioBuild(id);
+    download(b.fileName, b.data);
+    const m = JSON.parse(await api.studioRead(id, "manifest.json")) as { id?: string; version?: string; permissions?: string[] };
+    const url = await api.marketSubmitUrl(m.id ?? id, m.version ?? "", b.sha256, m.permissions ?? []);
+    let copied = false;
+    try {
+      await navigator.clipboard.writeText(url);
+      copied = true;
+    } catch {
+      /* يبقى الرابط ظاهراً للنسخ اليدوي */
+    }
+    log(`جُهّز طلب المراجعة للحزمة ${b.fileName} (SHA-256: ${b.sha256})`);
+    await textDialog(
+      "إرسال للمراجعة",
+      `${copied ? "نُسخ الرابط. " : ""}1) نُزّلت الحزمة ${b.fileName}.\n2) افتح هذا الرابط في المتصفح لإنشاء طلب مراجعة (Issue) في مستودع المتجر على GitHub، وارفع الحزمة بطلب دمج إلى مجلد submissions/.\nلا يرسل التطبيق شيئاً بنفسه، وتحتاج حساب GitHub. وجود الطلب لا يعني القبول.\n\n${url}`,
+    );
+  } catch (err) {
+    log(`الإرسال للمراجعة: ${String(err)}`);
+    await textDialog("تعذّر تجهيز طلب المراجعة", String(err));
+  }
+}
+
 async function doInstallAndTry(): Promise<void> {
   const id = needProject();
   if (!id || !(await saveCurrent(true))) return;
@@ -737,8 +763,7 @@ export function initStudio(): void {
   });
   el.select = select;
 
-  const review = btn("إرسال للمراجعة", () => {}, "", false, "غير متاح: يحتاج Marketplace (المرحلة 8)");
-  review.disabled = true;
+  const review = btn("إرسال للمراجعة", () => void doSubmitReview(), "", true, "يبني الحزمة ويجهّز رابط طلب مراجعة في مستودع المتجر (لا يُرسل شيء تلقائياً)");
 
   const head = h(
     "div",

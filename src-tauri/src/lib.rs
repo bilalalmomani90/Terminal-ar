@@ -1348,6 +1348,17 @@ async fn market_issue_url(
 }
 
 #[tauri::command]
+async fn market_submit_url(
+    db: State<'_, Db>,
+    id: String,
+    version: String,
+    sha256: String,
+    permissions: Vec<String>,
+) -> Result<String, String> {
+    market::submit_url(&db, &id, &version, &sha256, &permissions)
+}
+
+#[tauri::command]
 async fn studio_check_text(text: String) -> Result<TextCheck, String> {
     Ok(studio::check_text(&text, env!("CARGO_PKG_VERSION")))
 }
@@ -1492,6 +1503,7 @@ pub fn run() {
             market_refresh,
             market_install,
             market_issue_url,
+            market_submit_url,
             market_official,
             ads_status,
             ads_request,

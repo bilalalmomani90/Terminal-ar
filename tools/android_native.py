@@ -204,13 +204,36 @@ class TarAdsBridge(private val activity: Activity) {{
     )
 
 
+def strip_scanner():
+    """ملاذ أخير: يحذف قارئ QR (إضافة Rust) من مصدر Rust إن كان هو سبب فشل الترجمة.
+    الإدخال اليدوي للعنوان والرمز يبقى يعمل. يُستدعى فقط بعد فشل كل المحاولات الأخرى."""
+    root = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "src-tauri")
+    cargo = os.path.join(root, "Cargo.toml")
+    lib = os.path.join(root, "src", "lib.rs")
+    cap = os.path.join(root, "capabilities", "mobile.json")
+    t = open(cargo, encoding="utf-8").read()
+    block = "[target.'cfg(any(target_os = \"android\", target_os = \"ios\"))'.dependencies]\ntauri-plugin-barcode-scanner = \"2\"\n"
+    if block in t:
+        open(cargo, "w", encoding="utf-8").write(t.replace(block, ""))
+    t = open(lib, encoding="utf-8").read()
+    line = "            #[cfg(mobile)]\n            app.handle().plugin(tauri_plugin_barcode_scanner::init())?;\n"
+    if line in t:
+        open(lib, "w", encoding="utf-8").write(t.replace(line, ""))
+    if os.path.exists(cap):
+        os.remove(cap)
+    summary("قارئ QR: أُزيل لأن بناء Rust فشل معه — الإدخال اليدوي للعنوان والرمز يعمل")
+
+
 def main():
     if len(sys.argv) < 2:
-        sys.exit("usage: android_native.py apply [APP_ID] | revert")
+        sys.exit("usage: android_native.py apply [APP_ID] | revert | strip-scanner")
     cmd = sys.argv[1]
     if cmd == "revert":
         revert()
         set_env(0)
+        return
+    if cmd == "strip-scanner":
+        strip_scanner()
         return
     if cmd == "apply":
         app_id = sys.argv[2] if len(sys.argv) > 2 and sys.argv[2] else None
