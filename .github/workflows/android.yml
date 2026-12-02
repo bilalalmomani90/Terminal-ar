@@ -59,6 +59,9 @@ jobs:
         run: npx tsc --noEmit
 
       # مشروع Android يُولَّد وقت البناء (src-tauri/gen/android) ولا يُحفظ في المستودع.
+      - name: Check icon is RGBA
+        run: python3 tools/check_icons.py
+
       - name: Generate Android project
         run: npm run tauri -- android init
 

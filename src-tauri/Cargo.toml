@@ -1,6 +1,6 @@
 [package]
 name = "terminal-ar"
-version = "0.19.3"
+version = "0.19.4"
 description = "Terminal AR"
 edition = "2021"
 
