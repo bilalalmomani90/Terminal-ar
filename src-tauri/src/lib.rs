@@ -1397,8 +1397,6 @@ pub fn run() {
         .manage(AdvState::default())
         .manage(WorkflowRuns::default())
         .setup(|app| {
-            #[cfg(mobile)]
-            app.handle().plugin(tauri_plugin_barcode_scanner::init())?;
             let dir = app.path().app_data_dir().map_err(|e| e.to_string())?;
             std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
             let db = Db::open(&dir.join("terminal-ar.db"))?;

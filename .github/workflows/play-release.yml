@@ -20,6 +20,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Preflight (إعدادات المشروع)
+        run: python3 tools/preflight.py
+
       - name: Require signing secrets
         env:
           KS: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}

@@ -180,13 +180,53 @@ function paintPhoneBtn(): void {
   phoneBtn.classList.toggle("primary", !phoneConnected);
 }
 
-async function scanQr(): Promise<string | null> {
-  const mod = await import("@tauri-apps/plugin-barcode-scanner");
-  let perm = String(await mod.checkPermissions());
-  if (perm !== "granted") perm = String(await mod.requestPermissions());
-  if (perm !== "granted") throw new Error("لم تُمنح صلاحية الكاميرا. يمكنك إدخال العنوان والرمز يدوياً.");
-  const r = await mod.scan({ windowed: false, formats: [mod.Format.QRCode] });
-  return r.content ?? null;
+/** قارئ QR داخل الواجهة (كاميرا الويب + فك الصورة) — بلا إضافة أصلية قد تنهار.
+ *  يعيد النص المقروء، أو null عند الإلغاء. يرمي خطأً مفهوماً إن تعذّرت الكاميرا. */
+async function scanQr(panel: HTMLElement, cancelled: { v: boolean }): Promise<string | null> {
+  if (!navigator.mediaDevices?.getUserMedia) {
+    throw new Error("الكاميرا غير متاحة في هذا الجهاز. استعمل البحث عن الكمبيوترات أو الإدخال اليدوي.");
+  }
+  let stream: MediaStream;
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: "environment" } }, audio: false });
+  } catch {
+    throw new Error("تعذّر فتح الكاميرا (تحقق من إذن الكاميرا). يمكنك البحث عن الكمبيوترات أو إدخال العنوان والرمز يدوياً.");
+  }
+  const video = h("video", { class: "qr-video" });
+  video.setAttribute("playsinline", "true");
+  video.muted = true;
+  video.srcObject = stream;
+  panel.replaceChildren(video);
+  const stop = () => {
+    for (const t of stream.getTracks()) t.stop();
+    panel.replaceChildren();
+  };
+  try {
+    await video.play();
+    const jsQR = (await import("jsqr")).default;
+    const canvas = document.createElement("canvas");
+    const ctx = canvas.getContext("2d", { willReadFrequently: true });
+    if (!ctx) throw new Error("تعذّر تهيئة القارئ.");
+    const started = Date.now();
+    while (!cancelled.v) {
+      if (Date.now() - started > 90_000) throw new Error("انتهت مهلة المسح (90 ثانية). حاول مجدداً أو أدخل البيانات يدوياً.");
+      const w = video.videoWidth;
+      const hh = video.videoHeight;
+      if (w > 0 && hh > 0) {
+        const k = Math.min(1, 640 / w);
+        canvas.width = Math.round(w * k);
+        canvas.height = Math.round(hh * k);
+        ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+        const img = ctx.getImageData(0, 0, canvas.width, canvas.height);
+        const r = jsQR(img.data, img.width, img.height, { inversionAttempts: "dontInvert" });
+        if (r && r.data) return r.data;
+      }
+      await new Promise((res) => setTimeout(res, 120));
+    }
+    return null;
+  } finally {
+    stop();
+  }
 }
 
 async function connectWith(addr: string, code: string): Promise<void> {
@@ -228,9 +268,13 @@ async function phoneDialog(): Promise<void> {
       fail(e);
     }
   };
+  const qrPanel = h("div", { class: "qr-panel" });
+  const cancelled = { v: false };
   const scan = async () => {
     try {
-      const text = await scanQr();
+      cancelled.v = false;
+      msg.textContent = "وجّه الكاميرا نحو رمز QR على شاشة الكمبيوتر…";
+      const text = await scanQr(qrPanel, cancelled);
       if (!text) return fail("لم يُقرأ شيء.");
       const parsed = parsePayload(text);
       if (!parsed) return fail("هذا ليس رمز قفل Terminal AR (أو ليس على شبكة محلية).");
@@ -273,6 +317,7 @@ async function phoneDialog(): Promise<void> {
     { class: "dialog" },
     h("div", { class: "dialog-title", text: "فتح الكمبيوتر" }),
     msg,
+    qrPanel,
     h("button", { class: "btn primary", text: "مسح QR بالكاميرا", onclick: () => void scan() }),
     h("button", { class: "btn", text: "بحث عن الكمبيوترات القريبة", onclick: () => void discover() }),
     found,
@@ -282,7 +327,7 @@ async function phoneDialog(): Promise<void> {
       "div",
       { class: "dialog-actions" },
       h("button", { class: "btn", text: "اتصال يدوي", onclick: () => void manual() }),
-      h("button", { class: "btn", text: "إغلاق", onclick: () => handle?.close() }),
+      h("button", { class: "btn", text: "إغلاق", onclick: () => { cancelled.v = true; handle?.close(); } }),
     ),
   );
   handle = mount(box, () => handle?.close());

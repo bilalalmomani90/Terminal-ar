@@ -126,7 +126,7 @@ def apply(app_id: str | None):
             raise RuntimeError("application tag not found")
         meta = f'\n        <meta-data android:name="com.startapp.sdk.APPLICATION_ID" android:value="{app_id}" />'
         x = x[: m.end()] + meta + x[m.end():]
-    perms = ["android.permission.ACCESS_WIFI_STATE", "android.permission.CHANGE_WIFI_MULTICAST_STATE"]
+    perms = ["android.permission.ACCESS_WIFI_STATE", "android.permission.CHANGE_WIFI_MULTICAST_STATE", "android.permission.CAMERA"]
     if app_id:
         perms.append("com.google.android.gms.permission.AD_ID")
     for perm in perms:
@@ -135,6 +135,9 @@ def apply(app_id: str | None):
             if not m:
                 raise RuntimeError("manifest tag not found")
             x = x[: m.end()] + f'\n    <uses-permission android:name="{perm}" />' + x[m.end():]
+    if "android.hardware.camera" not in x:
+        m = re.search(r"<manifest\b[^>]*>", x)
+        x = x[: m.end()] + '\n    <uses-feature android:name="android.hardware.camera" android:required="false" />' + x[m.end():]
     manifest.write_text(x, encoding="utf-8")
 
     # 3) MainActivity + الجسر
@@ -205,23 +208,8 @@ class TarAdsBridge(private val activity: Activity) {{
 
 
 def strip_scanner():
-    """ملاذ أخير: يحذف قارئ QR (إضافة Rust) من مصدر Rust إن كان هو سبب فشل الترجمة.
-    الإدخال اليدوي للعنوان والرمز يبقى يعمل. يُستدعى فقط بعد فشل كل المحاولات الأخرى."""
-    root = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "src-tauri")
-    cargo = os.path.join(root, "Cargo.toml")
-    lib = os.path.join(root, "src", "lib.rs")
-    cap = os.path.join(root, "capabilities", "mobile.json")
-    t = open(cargo, encoding="utf-8").read()
-    block = "[target.'cfg(any(target_os = \"android\", target_os = \"ios\"))'.dependencies]\ntauri-plugin-barcode-scanner = \"2\"\n"
-    if block in t:
-        open(cargo, "w", encoding="utf-8").write(t.replace(block, ""))
-    t = open(lib, encoding="utf-8").read()
-    line = "            #[cfg(mobile)]\n            app.handle().plugin(tauri_plugin_barcode_scanner::init())?;\n"
-    if line in t:
-        open(lib, "w", encoding="utf-8").write(t.replace(line, ""))
-    if os.path.exists(cap):
-        os.remove(cap)
-    summary("قارئ QR: أُزيل لأن بناء Rust فشل معه — الإدخال اليدوي للعنوان والرمز يعمل")
+    """لم يعد هناك قارئ أصلي (صار القارئ داخل الواجهة). يبقى الأمر للتوافق مع ملفات workflow ولا يفعل شيئاً."""
+    summary("لا توجد إضافة قارئ أصلية في هذا الإصدار — لا شيء لإزالته")
 
 
 def main():

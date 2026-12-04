@@ -87,3 +87,11 @@ Terminal AR طرفية (Terminal) بواجهة عربية كاملة.
 - السبب المرجّح: `src-tauri/icons/icon.png` كانت **RGB بلا قناة شفافية**، وTauri يشترط **RGBA** عند ترجمة `generate_context!` فينهار الماكرو (`error: proc macro panicked`) في كل المحاولات.
 - الإصلاح: تحويل `icon.png` و`icon.ico` إلى RGBA + خطوة `tools/check_icons.py` تفشل مبكراً برسالة واضحة إن عادت الأيقونة بلا شفافية.
 - إن فشل البناء بعدها فأرسل سطور «أخطاء الترجمة» كاملة (وخاصة `help: message:` بعد `proc macro panicked`).
+
+## 12. قارئ QR داخل الواجهة (v0.19.5)
+- بعد بلاغ: «التطبيق يُغلق فوراً عند مسح QR على أندرويد» (انهيار أصلي)، أُزيلت إضافة `tauri-plugin-barcode-scanner` كلياً.
+- القارئ الآن في الواجهة: `getUserMedia` + مكتبة `jsqr`، مع إذن CAMERA في manifest (يضيفه `tools/android_native.py`).
+- لم يُجرَّب على جهاز حقيقي بعد. إن فشل فالبحث عن الكمبيوترات والإدخال اليدوي يعملان، وتظهر رسالة واضحة بدل الإغلاق.
+
+## 13. فحص مسبق (v0.19.6)
+- `tools/preflight.py` يعمل أول كل workflow: تطابق الإصدارات، أيقونة RGBA، صلاحيات capabilities مقابل إضافات Cargo، إضافات npm مقابل Cargo، frontendDist. يفشل خلال ثوانٍ برسالة واضحة بدل انتظار ترجمة Rust.
