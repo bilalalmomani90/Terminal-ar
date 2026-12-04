@@ -1,6 +1,9 @@
 #!/usr/bin/env python3
 """فحص مسبق سريع (ثوانٍ) قبل ترجمة Rust: يلتقط أخطاء الإعدادات الشائعة برسالة واضحة."""
 import json, re, struct, sys, glob, os
+for _s in (sys.stdout, sys.stderr):
+    try: _s.reconfigure(encoding="utf-8", errors="replace")  # ويندوز: الترميز الافتراضي cp1252 لا يطبع العربية
+    except Exception: pass
 os.chdir(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 errs = []
 def err(m): errs.append(m)
